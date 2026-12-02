@@ -1,12 +1,11 @@
 import streamlit as st
-from google import genai
-from google.genai import types
+from huggingface_hub import InferenceClient
 
 st.set_page_config(page_title="AI Study Sparring Partner", page_icon="🧠")
 st.title("🧠 AI Study Sparring Partner")
 st.write("Pick a mode, enter a topic, and test what you actually know!")
 
-api_key = st.sidebar.text_input("Enter your Gemini API Key:", type="password")
+api_key = st.sidebar.text_input("Enter your Hugging Face Token:", type="password")
 
 mode = st.sidebar.selectbox(
     "Choose Study Mode:",
@@ -42,32 +41,25 @@ for msg in st.session_state.messages:
 
 if user_input := st.chat_input("Enter a topic (e.g., Photosynthesis, Newton's 3rd Law)..."):
     if not api_key:
-        st.warning("Please tap the '>' arrow at the top-left and enter your Gemini API key first!")
+        st.warning("Please tap the '>>' arrow at the top-left and enter your Hugging Face token first!")
         st.stop()
 
     st.session_state.messages.append({"role": "user", "content": user_input})
     with st.chat_message("user"):
         st.markdown(user_input)
 
-    history = [
-        types.Content(
-            role="user" if m["role"] == "user" else "model",
-            parts=[types.Part.from_text(text=m["content"])]
-        )
-        for m in st.session_state.messages
-    ]
+    client = InferenceClient(api_key=api_key.strip())
+    chat_messages = [{"role": "system", "content": prompts[mode]}] + st.session_state.messages
 
-    client = genai.Client(api_key=api_key)
-    response = client.models.generate_content(
-        model="gemini-2.5-flash",
-        contents=history,
-        config=types.GenerateContentConfig(
-            system_instruction=prompts[mode],
-            temperature=0.7
-        )
+    response = client.chat.completions.create(
+        model="Qwen/Qwen2.5-72B-Instruct",
+        messages=chat_messages,
+        max_tokens=500,
+        temperature=0.7
     )
 
-    ai_reply = response.text
+    ai_reply = response.choices[0].message.content
     st.session_state.messages.append({"role": "assistant", "content": ai_reply})
     with st.chat_message("assistant"):
         st.markdown(ai_reply)
+
